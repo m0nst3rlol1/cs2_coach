@@ -155,6 +155,19 @@
 
   <div id="out"></div>
 
+  <!-- Подсказка: где взять демку -->
+  <div class="card">
+    <h3>Где взять демку CS2</h3>
+    <p class="muted">Демки сохраняются автоматически после матчей. Папка зависит от того, куда установлен Steam:</p>
+    <ul>
+      <li><b>Windows:</b> <code>Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\demki</code></li>
+      <li><b>Linux:</b> <code>~/.steam/steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/demki</code></li>
+      <li><b>macOS:</b> <code>~/Library/Application Support/Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/demki</code></li>
+    </ul>
+    <p class="muted">Если демки не сохраняются — включите запись в настройках CS2 или скачайте демку из истории матчей в клиенте.</p>
+    <p class="muted">Хотите автоматически отправлять новые демки на сайт? Запустите локальный <code>watcher.py</code> — он следит за папкой и сам загружает новые файлы.</p>
+  </div>
+
   <section class="seo">
     <h2>Что такое CS2 Coach?</h2>
     <p>
@@ -180,7 +193,6 @@
 </div>
 
 <script>
-  // Тема
   const themeToggle = document.getElementById("theme-toggle");
   document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";
   themeToggle.addEventListener("click", () => {
@@ -189,7 +201,6 @@
     localStorage.setItem("theme", next);
   });
 
-  // Вкладки
   document.querySelectorAll(".tab").forEach(t => {
     t.addEventListener("click", () => {
       document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
