@@ -2,7 +2,7 @@ import os
 import json
 import traceback
 import tempfile
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, send_from_directory
 from awpy import Demo
 
 app = Flask(__name__)
@@ -24,7 +24,7 @@ def load_history():
 def save_history(entry):
     history = load_history()
     history.append(entry)
-    history = history[-20:]  # храним последние 20 разборов
+    history = history[-20:]
     try:
         with open(HISTORY_FILE, "w", encoding="utf-8") as f:
             json.dump(history, f, ensure_ascii=False, indent=2)
@@ -175,6 +175,11 @@ def compare():
 @app.route("/history")
 def history():
     return jsonify(load_history())
+
+
+@app.route("/yandex_e7db8ca8bae6a129.html")
+def yandex_verify():
+    return send_from_directory("static", "yandex_e7db8ca8bae6a129.html")
 
 
 if __name__ == "__main__":

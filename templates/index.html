@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="yandex-verification" content="e7db8ca8bae6a129" />
   <title>CS2 Coach — анализ демок CS2, статистика и рекомендации</title>
 
   <meta name="description" content="CS2 Coach — бесплатный онлайн-анализ демок CS2. Загрузите .dem, укажите ник и получите статистику (K/D, ADR, KAST), рекомендации что тренировать, хайлайты и сравнение матчей.">
   <meta name="keywords" content="CS2, анализ демок, статистика CS2, тренер CS2, хайлайты CS2, KAST, ADR, сравнение демок, разбор матчей">
   <meta name="robots" content="index, follow">
-  <link rel="canonical" href="https://cs2_coach.onrender.com/">
+  <link rel="canonical" href="https://cs2-coach-zyh2.onrender.com/">
 
   <!-- Open Graph -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="CS2 Coach — анализ демок CS2">
   <meta property="og:description" content="Загрузите демку CS2 и получите статистику, рекомендации и хайлайты. Бесплатно.">
-  <meta property="og:url" content="https://cs2_coach.onrender.com/">
+  <meta property="og:url" content="https://cs2-coach-zyh2.onrender.com/">
   <meta property="og:locale" content="ru_RU">
 
   <!-- Twitter -->
@@ -94,7 +95,7 @@
     "@context": "https://schema.org",
     "@type": "WebApplication",
     "name": "CS2 Coach",
-    "url": "https://cs2_coach.onrender.com/",
+    "url": "https://cs2-coach-zyh2.onrender.com/",
     "description": "Бесплатный анализ демок CS2: статистика, рекомендации и хайлайты.",
     "applicationCategory": "GameApplication",
     "operatingSystem": "Web",
@@ -151,7 +152,6 @@
 
   <div id="out"></div>
 
-  <!-- SEO-контент -->
   <section class="seo">
     <h2>Что такое CS2 Coach?</h2>
     <p>
@@ -200,7 +200,6 @@
 </div>
 
 <script>
-  // --- вкладки ---
   document.querySelectorAll(".tab").forEach(t => {
     t.onclick = () => {
       document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
@@ -215,7 +214,6 @@
 
   const out = document.getElementById("out");
 
-  // --- рендер одного результата ---
   function renderResult(d, title) {
     if (d.error) {
       let html = `<div class="card err"><b>${title || ""}</b> ${d.error}`;
@@ -256,7 +254,6 @@
     return html;
   }
 
-  // --- анализ ---
   document.getElementById("f-analyze").onsubmit = async (e) => {
     e.preventDefault();
     const btn = document.getElementById("btn-analyze");
@@ -274,7 +271,6 @@
     }
   };
 
-  // --- сравнение ---
   document.getElementById("f-compare").onsubmit = async (e) => {
     e.preventDefault();
     const btn = document.getElementById("btn-compare");
@@ -320,7 +316,6 @@
     }
   };
 
-  // --- история и график ---
   async function loadHistory() {
     const r = await fetch("/history");
     const hist = await r.json();
