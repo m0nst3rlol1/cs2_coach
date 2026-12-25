@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Профиль {{ steamid }} — CS2 Coach</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 16px; background: #0b0f14; color: #e6edf3; }
+    .card { background: #121821; border: 1px solid #223041; border-radius: 12px; padding: 18px; margin: 16px 0; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { padding: 6px 10px; text-align: left; border-bottom: 1px solid #223041; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <h1>Профиль игрока</h1>
+  <div class="card">
+    <p><b>SteamID:</b> {{ steamid }}</p>
+    {% if user %}
+      <p><b>Имя:</b> {{ user.name or "—" }}</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>Последние разборы</h3>
+    {% if history %}
+      <table>
+        <tr><th>Файл</th><th>Ник</th><th>K/D</th><th>ADR</th><th>KAST</th><th>Дата</th></tr>
+        {% for h in history %}
+        <tr>
+          <td>{{ h.file }}</td>
+          <td>{{ h.player }}</td>
+          <td>{{ h.stats.kd }}</td>
+          <td>{{ h.stats.adr }}</td>
+          <td>{{ h.stats.kast }}%</td>
+          <td>{{ h.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    {% else %}
+      <p>Пока нет разборов.</p>
+    {% endif %}
+  </div>
+  <p><a href="/">← На главную</a></p>
+</body>
+</html>

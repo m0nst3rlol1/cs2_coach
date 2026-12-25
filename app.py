@@ -1,15 +1,23 @@
 import os
+import re
 import json
 import sqlite3
 import traceback
 import tempfile
 import threading
+import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter, defaultdict
-from flask import Flask, request, jsonify, render_template, send_from_directory
+from functools import wraps
+from flask import (
+    Flask, request, jsonify, render_template, send_from_directory,
+    session, redirect, url_for
+)
 from awpy import Demo
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "change-me-in-production")
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 МБ
 
 BASE_DIR = os.path.dirname(__file__)
@@ -18,6 +26,10 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 
 _executor = ThreadPoolExecutor(max_workers=2)
 _db_lock = threading.Lock()
+
+# Steam OpenID
+STEAM_OPENID = "https://steamcommunity.com/openid/login"
+STEAM_OPENID_VERIFY = "https://steamcommunity.com/openid/login"
 
 
 def init_db():
@@ -28,9 +40,18 @@ def init_db():
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 file TEXT,
                 player TEXT,
+                steamid TEXT,
                 stats TEXT,
                 highlights TEXT,
                 extra TEXT
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                steamid TEXT PRIMARY KEY,
+                name TEXT,
+                avatar TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
         conn.commit()
@@ -39,10 +60,11 @@ def init_db():
 def save_history(entry):
     with _db_lock, sqlite3.connect(DB_PATH) as conn:
         conn.execute(
-            "INSERT INTO history (file, player, stats, highlights, extra) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO history (file, player, steamid, stats, highlights, extra) VALUES (?, ?, ?, ?, ?, ?)",
             (
                 entry.get("file", ""),
                 entry.get("player", ""),
+                entry.get("steamid", ""),
                 json.dumps(entry.get("stats", {}), ensure_ascii=False),
                 json.dumps(entry.get("highlights", []), ensure_ascii=False),
                 json.dumps(entry.get("extra", {}), ensure_ascii=False),
@@ -51,13 +73,19 @@ def save_history(entry):
         conn.commit()
 
 
-def load_history(limit=20):
+def load_history(limit=20, steamid=None):
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT id, created_at, file, player, stats, highlights, extra FROM history ORDER BY id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if steamid:
+            rows = conn.execute(
+                "SELECT id, created_at, file, player, steamid, stats, highlights, extra FROM history WHERE steamid=? ORDER BY id DESC LIMIT ?",
+                (steamid, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, created_at, file, player, steamid, stats, highlights, extra FROM history ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
     result = []
     for r in rows:
         result.append({
@@ -65,12 +93,30 @@ def load_history(limit=20):
             "created_at": r["created_at"],
             "file": r["file"],
             "player": r["player"],
+            "steamid": r["steamid"],
             "stats": json.loads(r["stats"] or "{}"),
             "highlights": json.loads(r["highlights"] or "[]"),
             "extra": json.loads(r["extra"] or "{}"),
         })
     result.reverse()
     return result
+
+
+def get_user(steamid):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM users WHERE steamid=?", (steamid,)).fetchone()
+        return dict(row) if row else None
+
+
+def upsert_user(steamid, name="", avatar=""):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "INSERT INTO users (steamid, name, avatar) VALUES (?, ?, ?) "
+            "ON CONFLICT(steamid) DO UPDATE SET name=excluded.name, avatar=excluded.avatar",
+            (steamid, name, avatar),
+        )
+        conn.commit()
 
 
 def round_for_tick(tick, rounds):
@@ -93,6 +139,66 @@ def buy_type(money):
     if m < 3500:
         return "force"
     return "full"
+
+
+def player_level(score):
+    if score >= 90: return 10
+    if score >= 80: return 9
+    if score >= 70: return 8
+    if score >= 60: return 7
+    if score >= 50: return 6
+    if score >= 40: return 5
+    if score >= 30: return 4
+    if score >= 20: return 3
+    if score >= 10: return 2
+    return 1
+
+
+def compute_achievements(stats, extra):
+    ach = []
+    if extra.get("best_weapon", {}).get("name", "").lower().startswith("awp") and extra["best_weapon"].get("kills", 0) >= 5:
+        ach.append({"id": "sniper", "name": "Снайпер", "desc": "5+ убийств из AWP", "icon": "🎯"})
+    clutches_total = sum(extra.get("clutches", {}).values())
+    if clutches_total >= 2:
+        ach.append({"id": "clutcher", "name": "Клатчер", "desc": "2+ клатча", "icon": "🛡️"})
+    if stats.get("hs_pct", 0) >= 50:
+        ach.append({"id": "headshot", "name": "Хедшот-машина", "desc": "HS% ≥ 50", "icon": "💀"})
+    if stats.get("kast", 0) >= 80:
+        ach.append({"id": "survivor", "name": "Выживший", "desc": "KAST ≥ 80%", "icon": "❤️"})
+    if extra.get("opening_kills", 0) >= 5:
+        ach.append({"id": "opener", "name": "Открыватель", "desc": "5+ opening kills", "icon": "⚡"})
+    if extra.get("trade_kills", 0) >= 5:
+        ach.append({"id": "trader", "name": "Торговец", "desc": "5+ trade kills", "icon": "🔄"})
+    return ach
+
+
+def compute_goals(stats):
+    goals = []
+    goals.append({
+        "name": "K/D до 1.2",
+        "current": stats.get("kd", 0),
+        "target": 1.2,
+        "pct": min(100, round(100 * stats.get("kd", 0) / 1.2)),
+    })
+    goals.append({
+        "name": "KAST до 75%",
+        "current": stats.get("kast", 0),
+        "target": 75,
+        "pct": min(100, round(100 * stats.get("kast", 0) / 75)),
+    })
+    goals.append({
+        "name": "HS% до 40%",
+        "current": stats.get("hs_pct", 0),
+        "target": 40,
+        "pct": min(100, round(100 * stats.get("hs_pct", 0) / 40)),
+    })
+    goals.append({
+        "name": "ADR до 80",
+        "current": stats.get("adr", 0),
+        "target": 80,
+        "pct": min(100, round(100 * stats.get("adr", 0) / 80)),
+    })
+    return goals
 
 
 def analyze_demo(dem_path: str, player_name: str):
@@ -145,7 +251,13 @@ def analyze_demo(dem_path: str, player_name: str):
             elif cnt == 3: clutches["1v3"] += 1
             else: clutches["1vX"] += 1
 
-    opening_kills = sum(1 for k in my_kills if k.get("is_first_kill")) if my_kills and "is_first_kill" in my_kills[0] else 0
+    opening_kills = 0
+    for r in rounds_list:
+        rn = r["round_num"]
+        rk = [k for k in my_kills if round_for_tick(k["tick"], [r]) == rn]
+        if rk:
+            opening_kills += 1
+
     trade_kills = sum(1 for k in my_kills if k.get("is_trade"))
 
     weapons = Counter(k["weapon"] for k in my_kills if k.get("weapon"))
@@ -232,6 +344,27 @@ def analyze_demo(dem_path: str, player_name: str):
             "winner": r.get("winner") or "—",
         })
 
+    stats_block = {
+        "kills": kills,
+        "deaths": deaths,
+        "adr": round(adr, 1),
+        "kast": round(kast, 1),
+        "kd": round(kills / max(deaths, 1), 2),
+        "hs_pct": hs_pct,
+        "score": score,
+        "level": player_level(score),
+    }
+    extra_block = {
+        "clutches": clutches,
+        "opening_kills": opening_kills,
+        "trade_kills": trade_kills,
+        "best_weapon": {"name": best_weapon[0], "kills": best_weapon[1]},
+        "best_round": best_round,
+        "bad_rounds_count": len(bad_rounds),
+        "sides": sides,
+        "death_points": death_points,
+        "rounds_table": rounds_table,
+    }
     advice = []
     if kast < 70:
         advice.append("KAST ниже 70% — тренируй выживаемость: не умирай в одиночку, играй на trade.")
@@ -246,30 +379,17 @@ def analyze_demo(dem_path: str, player_name: str):
     if not highlights:
         advice.append("Мультикиллов нет — тренируй уверенность в дуэлях и второй фраг.")
 
+    achievements = compute_achievements(stats_block, extra_block)
+    goals = compute_goals(stats_block)
+
     return {
         "player": player_name,
-        "stats": {
-            "kills": kills,
-            "deaths": deaths,
-            "adr": round(adr, 1),
-            "kast": round(kast, 1),
-            "kd": round(kills / max(deaths, 1), 2),
-            "hs_pct": hs_pct,
-            "score": score,
-        },
-        "extra": {
-            "clutches": clutches,
-            "opening_kills": opening_kills,
-            "trade_kills": trade_kills,
-            "best_weapon": {"name": best_weapon[0], "kills": best_weapon[1]},
-            "best_round": best_round,
-            "bad_rounds_count": len(bad_rounds),
-            "sides": sides,
-            "death_points": death_points,
-            "rounds_table": rounds_table,
-        },
+        "stats": stats_block,
+        "extra": extra_block,
         "advice": advice,
         "highlights": [{"round": rn, "kills": round_kill_counts[rn]} for rn in highlights],
+        "achievements": achievements,
+        "goals": goals,
     }
 
 
@@ -286,9 +406,86 @@ def process_upload(file_storage, player):
             pass
 
 
+def process_url(url, player):
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".dem") as tmp:
+        tmp_path = tmp.name
+    try:
+        urllib.request.urlretrieve(url, tmp_path)
+        return analyze_demo(tmp_path, player)
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except Exception:
+            pass
+
+
+# --- Steam OpenID ---
+def steam_login_url():
+    params = {
+        "openid.ns": "http://specs.openid.net/auth/2.0",
+        "openid.mode": "checkid_setup",
+        "openid.return_to": url_for("steam_callback", _external=True),
+        "openid.realm": url_for("index", _external=True),
+        "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
+        "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select",
+    }
+    return STEAM_OPENID + "?" + urllib.parse.urlencode(params)
+
+
+def verify_steam_openid(args):
+    params = dict(args)
+    params["openid.mode"] = "check_authentication"
+    data = urllib.parse.urlencode(params).encode()
+    req = urllib.request.Request(STEAM_OPENID_VERIFY, data=data)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        text = resp.read().decode()
+    if "is_valid:true" not in text:
+        return None
+    claimed = params.get("openid.claimed_id", "")
+    m = re.search(r"/id/(\d+)", claimed)
+    if not m:
+        return None
+    return m.group(1)
+
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", user=get_user(session.get("steamid")) if session.get("steamid") else None)
+
+
+@app.route("/login/steam")
+def login_steam():
+    return redirect(steam_login_url())
+
+
+@app.route("/login/steam/callback")
+def steam_callback():
+    steamid = verify_steam_openid(request.args)
+    if not steamid:
+        return "Steam authentication failed", 400
+    session["steamid"] = steamid
+    upsert_user(steamid, name=request.args.get("openid.identity", ""))
+    return redirect(url_for("index"))
+
+
+@app.route("/logout")
+def logout():
+    session.pop("steamid", None)
+    return redirect(url_for("index"))
+
+
+@app.route("/me")
+def me():
+    if not session.get("steamid"):
+        return jsonify({"error": "not logged in"}), 401
+    return jsonify({"steamid": session["steamid"], "user": get_user(session["steamid"])})
+
+
+@app.route("/profile/<steamid>")
+def profile(steamid):
+    user = get_user(steamid)
+    hist = load_history(limit=10, steamid=steamid)
+    return render_template("profile.html", steamid=steamid, user=user, history=hist)
 
 
 @app.route("/analyze", methods=["POST"])
@@ -313,6 +510,37 @@ def analyze():
         save_history({
             "file": file.filename,
             "player": result["player"],
+            "steamid": session.get("steamid", ""),
+            "stats": result["stats"],
+            "highlights": result["highlights"],
+            "extra": result.get("extra", {}),
+        })
+
+    return jsonify(result)
+
+
+@app.route("/analyze-url", methods=["POST"])
+def analyze_url():
+    data = request.get_json(silent=True) or {}
+    url = (data.get("url") or "").strip()
+    player = (data.get("player") or "").strip()
+    if not url or not player:
+        return jsonify({"error": "Нужны url и player"}), 400
+    if not url.lower().endswith(".dem"):
+        return jsonify({"error": "URL должен вести на .dem"}), 400
+
+    future = _executor.submit(process_url, url, player)
+    try:
+        result = future.result(timeout=300)
+    except Exception as e:
+        traceback.print_exc()
+        result = {"error": f"Ошибка загрузки/парсинга: {e}"}
+
+    if "error" not in result:
+        save_history({
+            "file": url.split("/")[-1],
+            "player": result["player"],
+            "steamid": session.get("steamid", ""),
             "stats": result["stats"],
             "highlights": result["highlights"],
             "extra": result.get("extra", {}),

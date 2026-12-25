@@ -35,12 +35,14 @@
       min-height: 100vh; line-height: 1.5; transition: background .2s;
     }
     .wrap { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
-    header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; flex-wrap: wrap; }
     .logo { width: 54px; height: 54px; flex: 0 0 54px; filter: drop-shadow(0 0 8px rgba(56,189,248,.35)); }
     h1 { margin: 0; font-size: 28px; }
     h2 { margin-top: 0; }
     h3 { margin-top: 0; }
     .sub { color: var(--muted); margin: 0 0 24px; }
+    .auth { margin-left: auto; font-size: 14px; color: var(--muted); }
+    .auth a { color: var(--accent); text-decoration: none; }
     .tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
     .tab {
       padding: 8px 14px; border-radius: 8px; cursor: pointer;
@@ -122,7 +124,6 @@
 <body>
 <div class="wrap">
   <header>
-    <!-- Новый логотип: щит + прицел + градиент -->
     <svg class="logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
         <linearGradient id="logoGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
@@ -149,6 +150,13 @@
       <h1>CS2 Coach</h1>
       <p class="sub">Анализ демок CS2, рекомендации и сравнение матчей</p>
     </div>
+    <div class="auth">
+      {% if user %}
+        👤 {{ user.name or user.steamid }} · <a href="/logout">Выйти</a>
+      {% else %}
+        <a href="/login/steam">Войти через Steam</a>
+      {% endif %}
+    </div>
     <button class="theme-btn" id="theme-toggle">🌓 Тема</button>
   </header>
 
@@ -164,6 +172,13 @@
       <input type="text" name="player" placeholder="Ваш ник (точно как в демке)" required>
       <button type="submit" id="btn-analyze">Анализировать</button>
     </form>
+
+    <div class="card" style="margin-top:12px">
+      <h3>Или по ссылке</h3>
+      <input type="text" id="demo-url" placeholder="https://.../match.dem">
+      <button type="button" id="btn-url" style="margin-top:8px">Анализировать URL</button>
+    </div>
+
     <div class="toolbar" id="analyze-toolbar" style="display:none">
       <button type="button" id="btn-compare-last">Сравнить с прошлым</button>
       <button type="button" id="btn-download">Скачать JSON</button>
@@ -208,11 +223,11 @@
       Загрузите файл <code>.dem</code>, укажите свой ник — и получите статистику матча:
       kills, deaths, K/D, ADR, KAST, HS%, клатчи, opening kills, лучшее оружие,
       список раундов с мультикиллами, разбивку CT/T, таблицу раундов и экономики,
-      позиции смертей, рейтинг и рекомендации.
+      позиции смертей, рейтинг, уровень, достижения, цели и рекомендации.
     </p>
     <h2>Как это работает</h2>
     <ol>
-      <li>Откройте вкладку «Анализ» и загрузите демку CS2.</li>
+      <li>Откройте вкладку «Анализ» и загрузите демку CS2 (или вставьте ссылку).</li>
       <li>Введите ник точно так, как он записан в демке.</li>
       <li>Нажмите «Анализировать».</li>
       <li>Во вкладке «Сравнение» можно сопоставить две демки.</li>
@@ -311,8 +326,26 @@
           <tr><th>ADR</th><td class="${s.adr < 70 ? "bad" : "good"}">${s.adr}</td></tr>
           <tr><th>KAST</th><td class="${s.kast < 70 ? "bad" : "good"}">${s.kast}%</td></tr>
           <tr><th>HS%</th><td class="${(s.hs_pct || 0) < 30 ? "bad" : "good"}">${s.hs_pct ?? "—"}%</td></tr>
+          <tr><th>Уровень</th><td>${s.level ?? "—"} / 10</td></tr>
         </table>
       </div>`;
+
+    if (d.achievements && d.achievements.length) {
+      html += `<div class="card"><h3>Достижения</h3><ul>` +
+        d.achievements.map(a => `<li>${a.icon} <b>${a.name}</b> — ${a.desc}</li>`).join("") + `</ul></div>`;
+    }
+
+    if (d.goals && d.goals.length) {
+      html += `<div class="card"><h3>Цели</h3>` +
+        d.goals.map(g => `
+          <div style="margin:10px 0">
+            <div style="display:flex;justify-content:space-between">
+              <span>${g.name}</span>
+              <span>${g.current} / ${g.target}</span>
+            </div>
+            <div class="progress"><div class="progress-bar" style="width:${g.pct}%"></div></div>
+          </div>`).join("") + `</div>`;
+    }
 
     if (ex.sides) {
       const c = ex.sides.CT || {}, t = ex.sides.T || {};
@@ -407,6 +440,31 @@
       out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
     } finally {
       btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-url").addEventListener("click", async () => {
+    const url = document.getElementById("demo-url").value.trim();
+    const player = document.querySelector('#f-analyze input[name=player]').value.trim();
+    if (!url || !player) { alert("Введите URL и ник"); return; }
+    startStatus("Загрузка по ссылке…", 60);
+    try {
+      const r = await fetch("/analyze-url", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({url, player}),
+      });
+      const data = await r.json();
+      stopStatus();
+      lastResult = data;
+      out.innerHTML = renderResult(data);
+      document.getElementById("analyze-toolbar").style.display = "flex";
+      if (data.extra && data.extra.death_points && data.extra.death_points.length) {
+        drawHeatmap(data.extra.death_points);
+      }
+    } catch (err) {
+      stopStatus();
+      out.innerHTML = `<div class="card err">Ошибка: ${err}</div>`;
     }
   });
 
