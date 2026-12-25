@@ -10,7 +10,7 @@ from flask import Flask, request, jsonify, render_template, send_from_directory
 from awpy import Demo
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024  # 500 МБ
+app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 МБ
 
 BASE_DIR = os.path.dirname(__file__)
 DB_PATH = os.path.join(BASE_DIR, "history.db")
@@ -105,7 +105,6 @@ def analyze_demo(dem_path: str, player_name: str):
     my_kills = list(kills_df.filter(kills_df["attacker_name"] == player_name).iter_rows(named=True))
     my_deaths = list(kills_df.filter(kills_df["victim_name"] == player_name).iter_rows(named=True))
 
-    # --- Хайлайты ---
     round_kill_counts = {}
     for k in my_kills:
         rn = round_for_tick(k["tick"], rounds_list)
@@ -120,11 +119,9 @@ def analyze_demo(dem_path: str, player_name: str):
             death_rounds.add(rn)
     bad_rounds = death_rounds - set(round_kill_counts.keys())
 
-    # --- HS% ---
     hs_count = sum(1 for k in my_kills if k.get("headshot"))
     hs_pct = round(100.0 * hs_count / max(len(my_kills), 1), 1)
 
-    # --- Клатчи (упрощённо) ---
     clutches = {"1v1": 0, "1v2": 0, "1v3": 0, "1vX": 0}
     for rn in highlights:
         if rn not in death_rounds:
@@ -134,26 +131,19 @@ def analyze_demo(dem_path: str, player_name: str):
             elif cnt == 3: clutches["1v3"] += 1
             else: clutches["1vX"] += 1
 
-    # --- Opening / trade kills ---
     opening_kills = sum(1 for k in my_kills if k.get("is_first_kill")) if my_kills and "is_first_kill" in my_kills[0] else 0
     trade_kills = sum(1 for k in my_kills if k.get("is_trade"))
 
-    # --- Лучшее оружие ---
     weapons = Counter(k["weapon"] for k in my_kills if k.get("weapon"))
     best_weapon = weapons.most_common(1)[0] if weapons else ("—", 0)
 
-    # --- Рейтинг ---
     score = round(min(100, max(0, (kills / max(deaths, 1)) * 30 + adr * 0.4 + kast * 0.3)))
 
-    # --- Лучший раунд ---
     best_round = None
     if round_kill_counts:
         best_rn = max(round_kill_counts, key=round_kill_counts.get)
         best_round = {"round": best_rn, "kills": round_kill_counts[best_rn]}
 
-    # =========================================================
-    # НОВОЕ: разбивка CT/T
-    # =========================================================
     sides = {
         "CT": {"kills": 0, "deaths": 0, "rounds": 0, "damage": 0, "kast_rounds": 0},
         "T":  {"kills": 0, "deaths": 0, "rounds": 0, "damage": 0, "kast_rounds": 0},
@@ -167,12 +157,8 @@ def analyze_demo(dem_path: str, player_name: str):
         if side in sides:
             sides[side]["deaths"] += 1
 
-    # Определяем сторону игрока по раундам: считаем, сколько раундов он играл за CT/T
-    # По умолчанию: если убийств за CT больше — считаем, что CT-раундов столько же
     for r in rounds_list:
         rn = r["round_num"]
-        # кто-то из команды игрока на CT или T — берём сторону по первому убийству в раунде
-        # упрощённо: если в раунде игрок убивал — сторона его убийства
         side = None
         for k in my_kills:
             if round_for_tick(k["tick"], [r]) == rn:
@@ -186,25 +172,18 @@ def analyze_demo(dem_path: str, player_name: str):
         s["adr"] = round(s["damage"] / max(s["rounds"], 1), 1) if s["rounds"] else 0
         s["kast"] = round(100.0 * s["kast_rounds"] / max(s["rounds"], 1), 1) if s["rounds"] else 0
 
-    # =========================================================
-    # НОВОЕ: позиции смертей (heatmap)
-    # =========================================================
     death_points = []
     for d in my_deaths:
         x, y = d.get("victim_x"), d.get("victim_y")
         if x is not None and y is not None:
             death_points.append([round(float(x), 1), round(float(y), 1)])
 
-    # =========================================================
-    # НОВОЕ: таблица всех раундов
-    # =========================================================
     rounds_table = []
-    # урон по раундам считаем по kills (damage нет напрямую в kills; берём приблизительно по количеству убийств)
     dmg_by_round = defaultdict(int)
     for k in my_kills:
         rn = round_for_tick(k["tick"], rounds_list)
         if rn is not None:
-            dmg_by_round[rn] += 100  # условно: 100 урона за убийство
+            dmg_by_round[rn] += 100
 
     for r in rounds_list:
         rn = r["round_num"]
@@ -227,13 +206,9 @@ def analyze_demo(dem_path: str, player_name: str):
             "winner": r.get("winner") or "—",
         })
 
-    # =========================================================
-    # НОВОЕ: экономика (по раундам)
-    # =========================================================
     economy = []
     for r in rounds_list:
         rn = r["round_num"]
-        # demo.rounds может содержать ct_eq / t_eq или similar — зависит от версии awpy
         ct_money = r.get("ct_eq") or r.get("ct_money") or r.get("ct_equipment_value")
         t_money = r.get("t_eq") or r.get("t_money") or r.get("t_equipment_value")
         economy.append({
@@ -242,7 +217,6 @@ def analyze_demo(dem_path: str, player_name: str):
             "t_money": t_money,
         })
 
-    # --- Рекомендации ---
     advice = []
     if kast < 70:
         advice.append("KAST ниже 70% — тренируй выживаемость: не умирай в одиночку, играй на trade.")
@@ -316,7 +290,7 @@ def analyze():
 
     future = _executor.submit(process_upload, file, player)
     try:
-        result = future.result(timeout=120)
+        result = future.result(timeout=300)
     except Exception as e:
         traceback.print_exc()
         result = {"error": f"Ошибка парсинга: {e}"}
@@ -345,8 +319,8 @@ def compare():
     try:
         fut1 = _executor.submit(process_upload, f1, player)
         fut2 = _executor.submit(process_upload, f2, player)
-        r1 = fut1.result(timeout=120)
-        r2 = fut2.result(timeout=120)
+        r1 = fut1.result(timeout=300)
+        r2 = fut2.result(timeout=300)
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": f"Ошибка парсинга: {e}"}), 500
