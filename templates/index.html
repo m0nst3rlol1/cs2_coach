@@ -36,7 +36,7 @@
     }
     .wrap { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
     header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-    .logo { width: 44px; height: 44px; flex: 0 0 44px; }
+    .logo { width: 54px; height: 54px; flex: 0 0 54px; filter: drop-shadow(0 0 8px rgba(56,189,248,.35)); }
     h1 { margin: 0; font-size: 28px; }
     h2 { margin-top: 0; }
     h3 { margin-top: 0; }
@@ -122,11 +122,28 @@
 <body>
 <div class="wrap">
   <header>
+    <!-- Новый логотип: щит + прицел + градиент -->
     <svg class="logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <circle cx="32" cy="32" r="26" stroke="currentColor" stroke-width="4"/>
-      <circle cx="32" cy="32" r="10" stroke="currentColor" stroke-width="3"/>
-      <path d="M32 4v14M32 46v14M4 32h14M46 32h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="32" cy="32" r="3" fill="currentColor"/>
+      <defs>
+        <linearGradient id="logoGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#38bdf8"/>
+          <stop offset="0.6" stop-color="#0ea5e9"/>
+          <stop offset="1" stop-color="#2563eb"/>
+        </linearGradient>
+        <linearGradient id="logoGrad2" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#e6edf3"/>
+          <stop offset="1" stop-color="#8b949e"/>
+        </linearGradient>
+      </defs>
+      <path d="M32 3 L57 12 V30 C57 46 47 56 32 61 C17 56 7 46 7 30 V12 Z"
+            fill="url(#logoGrad)" opacity="0.16" stroke="url(#logoGrad)" stroke-width="2.5"/>
+      <circle cx="32" cy="32" r="16" stroke="url(#logoGrad2)" stroke-width="2.5"/>
+      <circle cx="32" cy="32" r="6" stroke="url(#logoGrad2)" stroke-width="2"/>
+      <path d="M32 10v10M32 44v10M10 32h10M44 32h10"
+            stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="32" cy="32" r="2.5" fill="#3fb950"/>
+      <path d="M18 16 C24 10 40 10 46 16" stroke="#ffffff" stroke-opacity="0.35"
+            stroke-width="2" stroke-linecap="round"/>
     </svg>
     <div>
       <h1>CS2 Coach</h1>
@@ -235,7 +252,6 @@
   let lastPlayer = null;
   let timerInterval = null;
 
-  // Оценка времени по размеру файла (сек): ~20 с на 1 МБ, минимум 15, максимум 180
   function estimateSeconds(sizeBytes) {
     const mb = sizeBytes / (1024 * 1024);
     return Math.max(15, Math.min(180, Math.round(20 * mb)));
@@ -290,13 +306,4 @@
         <div class="muted">Рейтинг 0–100</div>
         <table>
           <tr><th>Kills</th><td>${s.kills}</td></tr>
-          <tr><th>Deaths</th><td>${s.deaths}</td></tr>
-          <tr><th>K/D</th><td class="${s.kd < 1 ? "bad" : "good"}">${s.kd}</td></tr>
-          <tr><th>ADR</th><td class="${s.adr < 70 ? "bad" : "good"}">${s.adr}</td></tr>
-          <tr><th>KAST</th><td class="${s.kast < 70 ? "bad" : "good"}">${s.kast}%</td></tr>
-          <tr><th>HS%</th><td class="${(s.hs_pct || 0) < 30 ? "bad" : "good"}">${s.hs_pct ?? "—"}%</td></tr>
-        </table>
-      </div>`;
-
-    if (ex.sides) {
-      const c = ex.sides.CT || {}, t = ex.s
+          <tr><th>Deaths</th><td>${s
