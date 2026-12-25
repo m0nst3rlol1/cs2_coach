@@ -3,7 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CS2 Coach</title>
+  <title>CS2 Coach — анализ демок CS2, статистика и рекомендации</title>
+
+  <meta name="description" content="CS2 Coach — бесплатный онлайн-анализ демок CS2. Загрузите .dem, укажите ник и получите статистику (K/D, ADR, KAST), рекомендации что тренировать, хайлайты и сравнение матчей.">
+  <meta name="keywords" content="CS2, анализ демок, статистика CS2, тренер CS2, хайлайты CS2, KAST, ADR, сравнение демок, разбор матчей">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://cs2_coach.onrender.com/">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="CS2 Coach — анализ демок CS2">
+  <meta property="og:description" content="Загрузите демку CS2 и получите статистику, рекомендации и хайлайты. Бесплатно.">
+  <meta property="og:url" content="https://cs2_coach.onrender.com/">
+  <meta property="og:locale" content="ru_RU">
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="CS2 Coach — анализ демок CS2">
+  <meta name="twitter:description" content="Статистика, рекомендации и хайлайты по вашим демкам CS2.">
+
   <style>
     :root {
       --bg: #0b0f14;
@@ -22,13 +40,16 @@
       color: var(--text);
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       min-height: 100vh;
+      line-height: 1.5;
     }
     .wrap { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
     header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
     .logo { width: 44px; height: 44px; flex: 0 0 44px; }
     h1 { margin: 0; font-size: 28px; letter-spacing: .3px; }
+    h2 { margin-top: 0; }
+    h3 { margin-top: 0; }
     .sub { color: var(--muted); margin: 0 0 24px; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
     .tab {
       padding: 8px 14px; border-radius: 8px; cursor: pointer;
       background: var(--card); border: 1px solid var(--border); color: var(--text);
@@ -60,12 +81,31 @@
     @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
     .diff-up { color: var(--good); }
     .diff-down { color: var(--bad); }
+    .seo { margin-top: 40px; color: var(--muted); }
+    .seo h2 { color: var(--text); font-size: 22px; }
+    .seo h3 { color: var(--text); font-size: 17px; margin-bottom: 6px; }
+    .seo p, .seo li { font-size: 14px; }
+    details { margin: 10px 0; }
+    summary { cursor: pointer; color: var(--text); font-weight: 600; }
   </style>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "CS2 Coach",
+    "url": "https://cs2_coach.onrender.com/",
+    "description": "Бесплатный анализ демок CS2: статистика, рекомендации и хайлайты.",
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Web",
+    "inLanguage": "ru"
+  }
+  </script>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <svg class="logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg class="logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <circle cx="32" cy="32" r="26" stroke="#38bdf8" stroke-width="4"/>
       <circle cx="32" cy="32" r="10" stroke="#38bdf8" stroke-width="3"/>
       <path d="M32 4v14M32 46v14M4 32h14M46 32h14" stroke="#e6edf3" stroke-width="3" stroke-linecap="round"/>
@@ -73,7 +113,7 @@
     </svg>
     <div>
       <h1>CS2 Coach</h1>
-      <p class="sub">Анализ демок, рекомендации и сравнение матчей</p>
+      <p class="sub">Анализ демок CS2, рекомендации и сравнение матчей</p>
     </div>
   </header>
 
@@ -110,6 +150,53 @@
   </div>
 
   <div id="out"></div>
+
+  <!-- SEO-контент -->
+  <section class="seo">
+    <h2>Что такое CS2 Coach?</h2>
+    <p>
+      CS2 Coach — бесплатный онлайн-инструмент для анализа демок Counter-Strike 2.
+      Загрузите файл <code>.dem</code>, укажите свой ник — и получите статистику матча:
+      kills, deaths, K/D, ADR, KAST, список раундов с мультикиллами (хайлайты)
+      и рекомендации, что тренировать.
+    </p>
+
+    <h2>Как это работает</h2>
+    <ol>
+      <li>Откройте вкладку «Анализ» и загрузите демку CS2.</li>
+      <li>Введите ник точно так, как он записан в демке.</li>
+      <li>Нажмите «Анализировать» — через 10–40 секунд появится отчёт.</li>
+      <li>Во вкладке «Сравнение» можно сопоставить две демки и увидеть прогресс.</li>
+      <li>Во вкладке «История» — график K/D, ADR и KAST по последним разборам.</li>
+    </ol>
+
+    <h2>Что анализируется</h2>
+    <ul>
+      <li><strong>K/D</strong> — отношение убийств к смертям.</li>
+      <li><strong>ADR</strong> — средний урон за раунд.</li>
+      <li><strong>KAST</strong> — процент раундов, где вы убили, помогли, выжили или были разменяны.</li>
+      <li><strong>Хайлайты</strong> — раунды, где вы сделали 2 и более убийств.</li>
+      <li><strong>Провальные раунды</strong> — смерти без убийств, сигнал о проблемах с позиционированием.</li>
+    </ul>
+
+    <h2>Частые вопросы</h2>
+    <details>
+      <summary>Это бесплатно?</summary>
+      <p>Да, сайт бесплатный. Ограничения — только технические: на бесплатном хостинге большие демки могут обрабатываться дольше.</p>
+    </details>
+    <details>
+      <summary>Куда загружаются демки?</summary>
+      <p>Файл временно сохраняется на сервере, анализируется и удаляется. Постоянного хранения демок нет.</p>
+    </details>
+    <details>
+      <summary>Почему ник не находится?</summary>
+      <p>Ник должен точно совпадать с записанным в демке — регистр, пробелы и символы. Если не уверены, введите любой ник: сайт покажет список доступных.</p>
+    </details>
+    <details>
+      <summary>Это читерство?</summary>
+      <p>Нет. Сайт только анализирует уже записанные демки и не взаимодействует с игрой.</p>
+    </details>
+  </section>
 </div>
 
 <script>
@@ -267,7 +354,6 @@
       { key: "kast", label: "KAST", color: "#f59e0b", max: 100 },
     ];
 
-    // сетка
     ctx.strokeStyle = "#223041";
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
@@ -288,7 +374,6 @@
       });
       ctx.stroke();
 
-      // точки
       ctx.fillStyle = s.color;
       hist.forEach((item, i) => {
         const x = pad.l + (n === 1 ? cw / 2 : cw * i / (n - 1));
@@ -298,7 +383,6 @@
       });
     });
 
-    // подписи X
     ctx.fillStyle = "#8b949e";
     ctx.font = "12px system-ui";
     hist.forEach((item, i) => {
@@ -307,7 +391,6 @@
       ctx.fillText(label, Math.max(pad.l, x - 18), h - 8);
     });
 
-    // легенда
     let lx = pad.l;
     series.forEach(s => {
       ctx.fillStyle = s.color;
