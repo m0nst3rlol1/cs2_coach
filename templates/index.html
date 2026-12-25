@@ -306,4 +306,199 @@
         <div class="muted">Рейтинг 0–100</div>
         <table>
           <tr><th>Kills</th><td>${s.kills}</td></tr>
-          <tr><th>Deaths</th><td>${s
+          <tr><th>Deaths</th><td>${s.deaths}</td></tr>
+          <tr><th>K/D</th><td class="${s.kd < 1 ? "bad" : "good"}">${s.kd}</td></tr>
+          <tr><th>ADR</th><td class="${s.adr < 70 ? "bad" : "good"}">${s.adr}</td></tr>
+          <tr><th>KAST</th><td class="${s.kast < 70 ? "bad" : "good"}">${s.kast}%</td></tr>
+          <tr><th>HS%</th><td class="${(s.hs_pct || 0) < 30 ? "bad" : "good"}">${s.hs_pct ?? "—"}%</td></tr>
+        </table>
+      </div>`;
+
+    if (ex.sides) {
+      const c = ex.sides.CT || {}, t = ex.sides.T || {};
+      html += `<div class="card"><h3>Разбивка CT / T</h3><table>
+        <tr><th>Метрика</th><th>CT</th><th>T</th></tr>
+        <tr><td>Kills</td><td>${c.kills ?? 0}</td><td>${t.kills ?? 0}</td></tr>
+        <tr><td>Deaths</td><td>${c.deaths ?? 0}</td><td>${t.deaths ?? 0}</td></tr>
+        <tr><td>K/D</td><td>${c.kd ?? 0}</td><td>${t.kd ?? 0}</td></tr>
+        <tr><td>ADR</td><td>${c.adr ?? 0}</td><td>${t.adr ?? 0}</td></tr>
+        <tr><td>KAST</td><td>${c.kast ?? 0}%</td><td>${t.kast ?? 0}%</td></tr>
+      </table></div>`;
+    }
+
+    if (ex.rounds_table && ex.rounds_table.length) {
+      html += `<div class="card"><h3>Раунды и экономика</h3><table>
+        <tr><th>Раунд</th><th>Сторона</th><th>Ваш бай / соперник</th><th>K</th><th>D</th><th>Урон</th><th>Итог</th></tr>` +
+        ex.rounds_table.map(r => `<tr>
+          <td>${r.round}</td>
+          <td>${r.side}</td>
+          <td><code>${r.buy}</code></td>
+          <td>${r.kills}</td>
+          <td>${r.deaths}</td>
+          <td>${r.damage}</td>
+          <td>${r.winner}</td>
+        </tr>`).join("") + `</table></div>`;
+    }
+
+    if (ex.death_points && ex.death_points.length) {
+      html += `<div class="card"><h3>Позиции смертей</h3>
+        <canvas id="heatmap" width="600" height="400"></canvas></div>`;
+    }
+
+    html += `<div class="card"><h3>Что тренировать</h3><ul>` +
+      (d.advice.length ? d.advice.map(a => `<li>${a}</li>`).join("") : "<li>Базовые метрики в норме.</li>") +
+      `</ul></div>`;
+
+    if (d.highlights && d.highlights.length) {
+      html += `<div class="card"><h3>Хайлайты</h3><ul>` +
+        d.highlights.map(h => `<li>Раунд ${h.round} — ${h.kills} убийств</li>`).join("") + `</ul></div>`;
+    }
+    return html;
+  }
+
+  function drawHeatmap(points) {
+    const canvas = document.getElementById("heatmap");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--card").trim() || "#121821";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--border").trim() || "#223041";
+    ctx.strokeRect(0, 0, w, h);
+
+    if (!points.length) return;
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const pad = 20;
+    const sx = x => pad + ((x - minX) / (maxX - minX || 1)) * (w - pad * 2);
+    const sy = y => h - pad - ((y - minY) / (maxY - minY || 1)) * (h - pad * 2);
+    points.forEach(([x, y]) => {
+      ctx.beginPath();
+      ctx.arc(sx(x), sy(y), 4, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(248,81,73,0.7)";
+      ctx.fill();
+    });
+  }
+
+  document.getElementById("f-analyze").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = document.getElementById("btn-analyze");
+    btn.disabled = true;
+    const file = e.target.demo.files[0];
+    const est = file ? estimateSeconds(file.size) : 30;
+    startStatus("Парсинг демки…", est);
+    const fd = new FormData(e.target);
+    lastFile = file;
+    lastPlayer = e.target.player.value;
+    try {
+      const r = await fetch("/analyze", { method: "POST", body: fd });
+      const data = await r.json();
+      lastResult = data;
+      stopStatus();
+      out.innerHTML = renderResult(data);
+      document.getElementById("analyze-toolbar").style.display = "flex";
+      if (data.extra && data.extra.death_points && data.extra.death_points.length) {
+        drawHeatmap(data.extra.death_points);
+      }
+    } catch (err) {
+      stopStatus();
+      out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("f-compare").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = document.getElementById("btn-compare");
+    btn.disabled = true;
+    startStatus("Парсинг двух демок…", 60);
+    const fd = new FormData(e.target);
+    try {
+      const r = await fetch("/compare", { method: "POST", body: fd });
+      const data = await r.json();
+      stopStatus();
+      if (data.error) { out.innerHTML = `<div class="card err">${data.error}</div>`; return; }
+      out.innerHTML = renderResult(data.first, "Демка 1") + renderResult(data.second, "Демка 2");
+    } catch (err) {
+      stopStatus();
+      out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-compare-last").addEventListener("click", async () => {
+    if (!lastFile || !lastPlayer) { alert("Сначала сделайте разбор."); return; }
+    startStatus("Сравнение с прошлым…", 40);
+    const fd = new FormData();
+    fd.append("demo", lastFile);
+    fd.append("player", lastPlayer);
+    try {
+      const r = await fetch("/compare-last", { method: "POST", body: fd });
+      const data = await r.json();
+      stopStatus();
+      if (data.error) { out.innerHTML = `<div class="card err">${data.error}</div>`; return; }
+      out.innerHTML = renderResult(data.first, "Прошлый") + renderResult(data.second, "Текущий");
+    } catch (err) {
+      stopStatus();
+      out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
+    }
+  });
+
+  document.getElementById("btn-download").addEventListener("click", () => {
+    if (!lastResult) return;
+    const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "cs2_coach_report.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  async function loadHistory() {
+    const r = await fetch("/history");
+    const hist = await r.json();
+    drawChart(hist);
+  }
+
+  function drawChart(hist) {
+    const canvas = document.getElementById("chart");
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+    if (!hist || !hist.length) {
+      ctx.fillStyle = "#8b949e";
+      ctx.font = "14px system-ui";
+      ctx.fillText("Нет данных.", 16, 32);
+      return;
+    }
+    const pad = { l: 40, r: 16, t: 16, b: 28 };
+    const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+    const series = [
+      { key: "kd", label: "K/D", color: "#38bdf8", max: Math.max(...hist.map(x => x.stats.kd), 2) },
+      { key: "adr", label: "ADR", color: "#3fb950", max: Math.max(...hist.map(x => x.stats.adr), 120) },
+      { key: "kast", label: "KAST", color: "#f59e0b", max: 100 },
+    ];
+    const n = hist.length;
+    series.forEach(s => {
+      ctx.strokeStyle = s.color; ctx.lineWidth = 2;
+      ctx.beginPath();
+      hist.forEach((item, i) => {
+        const x = pad.l + (n === 1 ? cw / 2 : cw * i / (n - 1));
+        const y = pad.t + ch - (item.stats[s.key] / s.max) * ch;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    });
+  }
+</script>
+</body>
+</html>
