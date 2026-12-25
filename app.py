@@ -192,7 +192,6 @@ def analyze_demo(dem_path: str, player_name: str):
         if x is not None and y is not None:
             death_points.append([round(float(x), 1), round(float(y), 1)])
 
-    # --- Объединённая таблица раундов + экономики ---
     rounds_table = []
     dmg_by_round = defaultdict(int)
     for k in my_kills:
