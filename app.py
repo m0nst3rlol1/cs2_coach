@@ -81,6 +81,20 @@ def round_for_tick(tick, rounds):
     return None
 
 
+def buy_type(money):
+    if money is None:
+        return "—"
+    try:
+        m = float(money)
+    except Exception:
+        return "—"
+    if m < 1500:
+        return "eco"
+    if m < 3500:
+        return "force"
+    return "full"
+
+
 def analyze_demo(dem_path: str, player_name: str):
     demo = Demo(dem_path)
     stats = demo.stats
@@ -178,6 +192,7 @@ def analyze_demo(dem_path: str, player_name: str):
         if x is not None and y is not None:
             death_points.append([round(float(x), 1), round(float(y), 1)])
 
+    # --- Объединённая таблица раундов + экономики ---
     rounds_table = []
     dmg_by_round = defaultdict(int)
     for k in my_kills:
@@ -197,24 +212,25 @@ def analyze_demo(dem_path: str, player_name: str):
                 if round_for_tick(d["tick"], [r]) == rn:
                     side = (d.get("victim_side") or "").upper()
                     break
+
+        ct_money = r.get("ct_eq") or r.get("ct_money") or r.get("ct_equipment_value")
+        t_money = r.get("t_eq") or r.get("t_money") or r.get("t_equipment_value")
+
+        if side == "CT":
+            our_money, their_money = ct_money, t_money
+        elif side == "T":
+            our_money, their_money = t_money, ct_money
+        else:
+            our_money, their_money = ct_money, t_money
+
         rounds_table.append({
             "round": rn,
             "side": side or "—",
+            "buy": f"{buy_type(our_money)} / {buy_type(their_money)}",
             "kills": round_kill_counts.get(rn, 0),
             "deaths": 1 if rn in death_rounds else 0,
             "damage": dmg_by_round.get(rn, 0),
             "winner": r.get("winner") or "—",
-        })
-
-    economy = []
-    for r in rounds_list:
-        rn = r["round_num"]
-        ct_money = r.get("ct_eq") or r.get("ct_money") or r.get("ct_equipment_value")
-        t_money = r.get("t_eq") or r.get("t_money") or r.get("t_equipment_value")
-        economy.append({
-            "round": rn,
-            "ct_money": ct_money,
-            "t_money": t_money,
         })
 
     advice = []
@@ -252,7 +268,6 @@ def analyze_demo(dem_path: str, player_name: str):
             "sides": sides,
             "death_points": death_points,
             "rounds_table": rounds_table,
-            "economy": economy,
         },
         "advice": advice,
         "highlights": [{"round": rn, "kills": round_kill_counts[rn]} for rn in highlights],
