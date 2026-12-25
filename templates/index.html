@@ -2,103 +2,321 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CS2 Coach</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; }
-    h1 { margin-bottom: 4px; }
-    .sub { color: #666; margin-top: 0; }
-    form { display: flex; flex-direction: column; gap: 8px; margin: 24px 0; }
-    input, button { padding: 10px; font-size: 15px; }
-    button { background: #1f6feb; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+    :root {
+      --bg: #0b0f14;
+      --card: #121821;
+      --border: #223041;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #38bdf8;
+      --good: #3fb950;
+      --bad: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 20% -10%, #16202c 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+    .logo { width: 44px; height: 44px; flex: 0 0 44px; }
+    h1 { margin: 0; font-size: 28px; letter-spacing: .3px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+    .tab {
+      padding: 8px 14px; border-radius: 8px; cursor: pointer;
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+    }
+    .tab.active { border-color: var(--accent); color: var(--accent); }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px; margin: 16px 0;
+    }
+    form { display: flex; flex-direction: column; gap: 10px; }
+    input[type=file], input[type=text] {
+      padding: 10px; background: #0e141c; color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; font-size: 15px;
+    }
+    button {
+      padding: 11px; background: var(--accent); color: #04141f;
+      border: 0; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 15px;
+    }
     button:disabled { opacity: .6; cursor: wait; }
-    .card { background: #f6f8fa; border-radius: 8px; padding: 16px; margin: 16px 0; }
     table { border-collapse: collapse; width: 100%; }
-    td, th { padding: 6px 10px; text-align: left; border-bottom: 1px solid #ddd; }
-    .bad { color: #c00; font-weight: 600; }
-    .good { color: #1a7f37; font-weight: 600; }
+    td, th { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    .bad { color: var(--bad); font-weight: 600; }
+    .good { color: var(--good); font-weight: 600; }
     ul { margin: 8px 0 0 18px; }
-    .err { color: #c00; }
-    .muted { color: #666; }
+    .err { color: var(--bad); }
+    .muted { color: var(--muted); }
+    canvas { width: 100%; height: 260px; display: block; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+    .diff-up { color: var(--good); }
+    .diff-down { color: var(--bad); }
   </style>
 </head>
 <body>
-  <h1>CS2 Coach</h1>
-  <p class="sub">Загрузите демку и укажите ник — получите статистику, рекомендации и раунды-хайлайты.</p>
+<div class="wrap">
+  <header>
+    <svg class="logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="32" cy="32" r="26" stroke="#38bdf8" stroke-width="4"/>
+      <circle cx="32" cy="32" r="10" stroke="#38bdf8" stroke-width="3"/>
+      <path d="M32 4v14M32 46v14M4 32h14M46 32h14" stroke="#e6edf3" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="32" cy="32" r="3" fill="#3fb950"/>
+    </svg>
+    <div>
+      <h1>CS2 Coach</h1>
+      <p class="sub">Анализ демок, рекомендации и сравнение матчей</p>
+    </div>
+  </header>
 
-  <form id="f">
-    <input type="file" name="demo" accept=".dem" required>
-    <input type="text" name="player" placeholder="Ваш ник (точно как в демке)" required>
-    <button type="submit" id="btn">Анализировать</button>
-  </form>
+  <div class="tabs">
+    <div class="tab active" data-tab="analyze">Анализ</div>
+    <div class="tab" data-tab="compare">Сравнение</div>
+    <div class="tab" data-tab="history">История</div>
+  </div>
+
+  <div id="tab-analyze">
+    <form id="f-analyze">
+      <input type="file" name="demo" accept=".dem" required>
+      <input type="text" name="player" placeholder="Ваш ник (точно как в демке)" required>
+      <button type="submit" id="btn-analyze">Анализировать</button>
+    </form>
+  </div>
+
+  <div id="tab-compare" style="display:none">
+    <form id="f-compare">
+      <div class="row">
+        <input type="file" name="demo1" accept=".dem" required>
+        <input type="file" name="demo2" accept=".dem" required>
+      </div>
+      <input type="text" name="player" placeholder="Ваш ник (точно как в демке)" required>
+      <button type="submit" id="btn-compare">Сравнить</button>
+    </form>
+  </div>
+
+  <div id="tab-history" style="display:none">
+    <div class="card">
+      <h3>Последние разборы</h3>
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
 
   <div id="out"></div>
+</div>
 
-  <script>
-    const form = document.getElementById("f");
-    const out = document.getElementById("out");
-    const btn = document.getElementById("btn");
-
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      out.innerHTML = '<div class="card muted">Парсинг демки… это может занять 10–40 секунд.</div>';
-      btn.disabled = true;
-
-      const fd = new FormData(form);
-      try {
-        const r = await fetch("/analyze", { method: "POST", body: fd });
-        const data = await r.json();
-        render(data);
-      } catch (err) {
-        out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
-      } finally {
-        btn.disabled = false;
-      }
+<script>
+  // --- вкладки ---
+  document.querySelectorAll(".tab").forEach(t => {
+    t.onclick = () => {
+      document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+      t.classList.add("active");
+      ["analyze", "compare", "history"].forEach(name => {
+        document.getElementById("tab-" + name).style.display =
+          name === t.dataset.tab ? "block" : "none";
+      });
+      if (t.dataset.tab === "history") loadHistory();
     };
+  });
 
-    function render(d) {
-      if (d.error) {
-        let html = `<div class="card err">${d.error}`;
-        if (d.available) {
-          html += `<p class="muted">Доступные ники:</p><ul>` +
-            d.available.map(n => `<li>${n}</li>`).join("") + `</ul>`;
-        }
-        html += "</div>";
+  const out = document.getElementById("out");
+
+  // --- рендер одного результата ---
+  function renderResult(d, title) {
+    if (d.error) {
+      let html = `<div class="card err"><b>${title || ""}</b> ${d.error}`;
+      if (d.available) {
+        html += `<p class="muted">Доступные ники:</p><ul>` +
+          d.available.map(n => `<li>${n}</li>`).join("") + `</ul>`;
+      }
+      return html + `</div>`;
+    }
+    const s = d.stats;
+    const kdClass = s.kd < 1.0 ? "bad" : "good";
+    const kastClass = s.kast < 70 ? "bad" : "good";
+    const adrClass = s.adr < 70 ? "bad" : "good";
+
+    let html = `
+      <div class="card">
+        <h2>${title ? title + " — " : ""}${d.player}</h2>
+        <table>
+          <tr><th>Kills</th><td>${s.kills}</td></tr>
+          <tr><th>Deaths</th><td>${s.deaths}</td></tr>
+          <tr><th>K/D</th><td class="${kdClass}">${s.kd}</td></tr>
+          <tr><th>ADR</th><td class="${adrClass}">${s.adr}</td></tr>
+          <tr><th>KAST</th><td class="${kastClass}">${s.kast}%</td></tr>
+        </table>
+      </div>`;
+
+    html += `<div class="card"><h3>Что тренировать</h3><ul>` +
+      (d.advice.length ? d.advice.map(a => `<li>${a}</li>`).join("") : "<li>Базовые метрики в норме.</li>") +
+      `</ul></div>`;
+
+    if (d.highlights && d.highlights.length) {
+      html += `<div class="card"><h3>Хайлайты (2+ убийства в раунде)</h3><ul>` +
+        d.highlights.map(h => `<li>Раунд ${h.round} — ${h.kills} убийств</li>`).join("") +
+        `</ul></div>`;
+    } else {
+      html += `<div class="card muted">Мультикиллов в этой демке нет.</div>`;
+    }
+    return html;
+  }
+
+  // --- анализ ---
+  document.getElementById("f-analyze").onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btn-analyze");
+    btn.disabled = true;
+    out.innerHTML = '<div class="card muted">Парсинг демки… 10–40 секунд.</div>';
+    const fd = new FormData(e.target);
+    try {
+      const r = await fetch("/analyze", { method: "POST", body: fd });
+      const data = await r.json();
+      out.innerHTML = renderResult(data);
+    } catch (err) {
+      out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  // --- сравнение ---
+  document.getElementById("f-compare").onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btn-compare");
+    btn.disabled = true;
+    out.innerHTML = '<div class="card muted">Парсинг двух демок… 20–80 секунд.</div>';
+    const fd = new FormData(e.target);
+    try {
+      const r = await fetch("/compare", { method: "POST", body: fd });
+      const data = await r.json();
+      if (data.error) {
+        out.innerHTML = `<div class="card err">${data.error}</div>`;
+        return;
+      }
+      const a = data.first, b = data.second;
+      let html = "";
+      if (a.error || b.error) {
+        html += renderResult(a, "Демка 1");
+        html += renderResult(b, "Демка 2");
         out.innerHTML = html;
         return;
       }
-
-      const s = d.stats;
-      const kdClass = s.kd < 1.0 ? "bad" : "good";
-      const kastClass = s.kast < 70 ? "bad" : "good";
-      const adrClass = s.adr < 70 ? "bad" : "good";
-
-      let html = `
-        <div class="card">
-          <h2>${d.player}</h2>
-          <table>
-            <tr><th>Kills</th><td>${s.kills}</td></tr>
-            <tr><th>Deaths</th><td>${s.deaths}</td></tr>
-            <tr><th>K/D</th><td class="${kdClass}">${s.kd}</td></tr>
-            <tr><th>ADR</th><td class="${adrClass}">${s.adr}</td></tr>
-            <tr><th>KAST</th><td class="${kastClass}">${s.kast}%</td></tr>
-          </table>
-        </div>
-      `;
-
-      html += `<div class="card"><h3>Что тренировать</h3><ul>` +
-        (d.advice.length ? d.advice.map(a => `<li>${a}</li>`).join("") : "<li>Базовые метрики в норме.</li>") +
-        `</ul></div>`;
-
-      if (d.highlights.length) {
-        html += `<div class="card"><h3>Хайлайты (2+ убийства в раунде)</h3><ul>` +
-          d.highlights.map(h => `<li>Раунд ${h.round} — ${h.kills} убийств</li>`).join("") +
-          `</ul></div>`;
-      } else {
-        html += `<div class="card muted">Мультикиллов в этой демке нет.</div>`;
-      }
-
+      const sa = a.stats, sb = b.stats;
+      const diff = (x, y, inv=false) => {
+        const d = +(y - x).toFixed(2);
+        const cls = (d > 0) === !inv ? "diff-up" : "diff-down";
+        return `<span class="${cls}">${d > 0 ? "+" : ""}${d}</span>`;
+      };
+      html += `<div class="card"><h2>Сравнение</h2><table>
+        <tr><th>Метрика</th><th>Демка 1</th><th>Демка 2</th><th>Разница</th></tr>
+        <tr><td>Kills</td><td>${sa.kills}</td><td>${sb.kills}</td><td>${diff(sa.kills, sb.kills)}</td></tr>
+        <tr><td>Deaths</td><td>${sa.deaths}</td><td>${sb.deaths}</td><td>${diff(sa.deaths, sb.deaths, true)}</td></tr>
+        <tr><td>K/D</td><td>${sa.kd}</td><td>${sb.kd}</td><td>${diff(sa.kd, sb.kd)}</td></tr>
+        <tr><td>ADR</td><td>${sa.adr}</td><td>${sb.adr}</td><td>${diff(sa.adr, sb.adr)}</td></tr>
+        <tr><td>KAST</td><td>${sa.kast}%</td><td>${sb.kast}%</td><td>${diff(sa.kast, sb.kast)}</td></tr>
+      </table></div>`;
+      html += renderResult(a, "Демка 1");
+      html += renderResult(b, "Демка 2");
       out.innerHTML = html;
+    } catch (err) {
+      out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
+    } finally {
+      btn.disabled = false;
     }
-  </script>
+  };
+
+  // --- история и график ---
+  async function loadHistory() {
+    const r = await fetch("/history");
+    const hist = await r.json();
+    drawChart(hist);
+  }
+
+  function drawChart(hist) {
+    const canvas = document.getElementById("chart");
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    if (!hist || !hist.length) {
+      ctx.fillStyle = "#8b949e";
+      ctx.font = "14px system-ui";
+      ctx.fillText("Нет данных. Сделайте разбор демки.", 16, 32);
+      return;
+    }
+
+    const pad = { l: 40, r: 16, t: 16, b: 28 };
+    const cw = w - pad.l - pad.r;
+    const ch = h - pad.t - pad.b;
+
+    const series = [
+      { key: "kd", label: "K/D", color: "#38bdf8", max: Math.max(...hist.map(x => x.stats.kd), 2) },
+      { key: "adr", label: "ADR", color: "#3fb950", max: Math.max(...hist.map(x => x.stats.adr), 120) },
+      { key: "kast", label: "KAST", color: "#f59e0b", max: 100 },
+    ];
+
+    // сетка
+    ctx.strokeStyle = "#223041";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.t + ch * i / 4;
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + cw, y); ctx.stroke();
+    }
+
+    const n = hist.length;
+    series.forEach(s => {
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      hist.forEach((item, i) => {
+        const x = pad.l + (n === 1 ? cw / 2 : cw * i / (n - 1));
+        const val = item.stats[s.key];
+        const y = pad.t + ch - (val / s.max) * ch;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // точки
+      ctx.fillStyle = s.color;
+      hist.forEach((item, i) => {
+        const x = pad.l + (n === 1 ? cw / 2 : cw * i / (n - 1));
+        const val = item.stats[s.key];
+        const y = pad.t + ch - (val / s.max) * ch;
+        ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+      });
+    });
+
+    // подписи X
+    ctx.fillStyle = "#8b949e";
+    ctx.font = "12px system-ui";
+    hist.forEach((item, i) => {
+      const x = pad.l + (n === 1 ? cw / 2 : cw * i / (n - 1));
+      const label = item.file ? item.file.slice(0, 8) : (i + 1);
+      ctx.fillText(label, Math.max(pad.l, x - 18), h - 8);
+    });
+
+    // легенда
+    let lx = pad.l;
+    series.forEach(s => {
+      ctx.fillStyle = s.color;
+      ctx.fillRect(lx, 4, 10, 10);
+      ctx.fillStyle = "#e6edf3";
+      ctx.fillText(s.label, lx + 14, 13);
+      lx += 70;
+    });
+  }
+</script>
 </body>
 </html>
