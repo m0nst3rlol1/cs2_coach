@@ -1,0 +1,104 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>CS2 Coach</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+    h1 { margin-bottom: 4px; }
+    .sub { color: #666; margin-top: 0; }
+    form { display: flex; flex-direction: column; gap: 8px; margin: 24px 0; }
+    input, button { padding: 10px; font-size: 15px; }
+    button { background: #1f6feb; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .card { background: #f6f8fa; border-radius: 8px; padding: 16px; margin: 16px 0; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { padding: 6px 10px; text-align: left; border-bottom: 1px solid #ddd; }
+    .bad { color: #c00; font-weight: 600; }
+    .good { color: #1a7f37; font-weight: 600; }
+    ul { margin: 8px 0 0 18px; }
+    .err { color: #c00; }
+    .muted { color: #666; }
+  </style>
+</head>
+<body>
+  <h1>CS2 Coach</h1>
+  <p class="sub">Загрузите демку и укажите ник — получите статистику, рекомендации и раунды-хайлайты.</p>
+
+  <form id="f">
+    <input type="file" name="demo" accept=".dem" required>
+    <input type="text" name="player" placeholder="Ваш ник (точно как в демке)" required>
+    <button type="submit" id="btn">Анализировать</button>
+  </form>
+
+  <div id="out"></div>
+
+  <script>
+    const form = document.getElementById("f");
+    const out = document.getElementById("out");
+    const btn = document.getElementById("btn");
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      out.innerHTML = '<div class="card muted">Парсинг демки… это может занять 10–40 секунд.</div>';
+      btn.disabled = true;
+
+      const fd = new FormData(form);
+      try {
+        const r = await fetch("/analyze", { method: "POST", body: fd });
+        const data = await r.json();
+        render(data);
+      } catch (err) {
+        out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    function render(d) {
+      if (d.error) {
+        let html = `<div class="card err">${d.error}`;
+        if (d.available) {
+          html += `<p class="muted">Доступные ники:</p><ul>` +
+            d.available.map(n => `<li>${n}</li>`).join("") + `</ul>`;
+        }
+        html += "</div>";
+        out.innerHTML = html;
+        return;
+      }
+
+      const s = d.stats;
+      const kdClass = s.kd < 1.0 ? "bad" : "good";
+      const kastClass = s.kast < 70 ? "bad" : "good";
+      const adrClass = s.adr < 70 ? "bad" : "good";
+
+      let html = `
+        <div class="card">
+          <h2>${d.player}</h2>
+          <table>
+            <tr><th>Kills</th><td>${s.kills}</td></tr>
+            <tr><th>Deaths</th><td>${s.deaths}</td></tr>
+            <tr><th>K/D</th><td class="${kdClass}">${s.kd}</td></tr>
+            <tr><th>ADR</th><td class="${adrClass}">${s.adr}</td></tr>
+            <tr><th>KAST</th><td class="${kastClass}">${s.kast}%</td></tr>
+          </table>
+        </div>
+      `;
+
+      html += `<div class="card"><h3>Что тренировать</h3><ul>` +
+        (d.advice.length ? d.advice.map(a => `<li>${a}</li>`).join("") : "<li>Базовые метрики в норме.</li>") +
+        `</ul></div>`;
+
+      if (d.highlights.length) {
+        html += `<div class="card"><h3>Хайлайты (2+ убийства в раунде)</h3><ul>` +
+          d.highlights.map(h => `<li>Раунд ${h.round} — ${h.kills} убийств</li>`).join("") +
+          `</ul></div>`;
+      } else {
+        html += `<div class="card muted">Мультикиллов в этой демке нет.</div>`;
+      }
+
+      out.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
