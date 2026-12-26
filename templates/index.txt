@@ -170,7 +170,7 @@
   </div>
 
   <div id="tab-analyze">
-    <form id="f-analyze">
+    <form id="f-analyze" enctype="multipart/form-data">
       <input type="file" name="demo" accept=".dem" required>
       <input type="text" name="player" placeholder="Ваш ник (точно как в демке)" required>
       <button type="submit" id="btn-analyze">Анализировать</button>
@@ -189,7 +189,7 @@
   </div>
 
   <div id="tab-compare" style="display:none">
-    <form id="f-compare">
+    <form id="f-compare" enctype="multipart/form-data">
       <div class="row">
         <input type="file" name="demo1" accept=".dem" required>
         <input type="file" name="demo2" accept=".dem" required>
@@ -553,4 +553,13 @@
       ctx.strokeStyle = s.color; ctx.lineWidth = 2;
       ctx.beginPath();
       hist.forEach((item, i) => {
-        const x = pad.l + (n === 1 ? cw / 2 : cw *
+        const x = pad.l + (n === 1 ? cw / 2 : cw * i / (n - 1));
+        const y = pad.t + ch - (item.stats[s.key] / s.max) * ch;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    });
+  }
+</script>
+</body>
+</html>
