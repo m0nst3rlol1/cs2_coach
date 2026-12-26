@@ -6,6 +6,9 @@
   <meta name="yandex-verification" content="e7db8ca8bae6a129" />
   <title>CS2 Coach — анализ демок CS2, статистика и рекомендации</title>
 
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="apple-touch-icon" href="/static/favicon.svg">
+
   <meta name="description" content="CS2 Coach — бесплатный онлайн-анализ демок CS2. Загрузите .dem, укажите ник и получите статистику (K/D, ADR, KAST, HS%), рекомендации, хайлайты и сравнение матчей.">
   <meta name="keywords" content="CS2, анализ демок, статистика CS2, тренер CS2, хайлайты CS2, KAST, ADR, сравнение демок, разбор матчей">
   <meta name="robots" content="index, follow">
@@ -210,8 +213,8 @@
     <p class="muted">Демки сохраняются автоматически после матчей. Папка зависит от того, куда установлен Steam:</p>
     <ul>
       <li><b>Windows:</b> <code>Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\demki</code></li>
-      <li><b>Linux:</b> <code>~/.steam/steam/steamapps/common/Counter-Strike Global Offensive\game\csgo\demki</code></li>
-      <li><b>macOS:</b> <code>~/Library/Application Support/Steam/steamapps/common/Counter-Strike Global Offensive\game\csgo\demki</code></li>
+      <li><b>Linux:</b> <code>~/.steam/steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/demki</code></li>
+      <li><b>macOS:</b> <code>~/Library/Application Support/Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/demki</code></li>
     </ul>
     <p class="muted">Если демки не сохраняются — включите запись в настройках CS2 или скачайте демку из истории матчей в клиенте.</p>
   </div>
@@ -550,13 +553,4 @@
       ctx.strokeStyle = s.color; ctx.lineWidth = 2;
       ctx.beginPath();
       hist.forEach((item, i) => {
-        const x = pad.l + (n === 1 ? cw / 2 : cw * i / (n - 1));
-        const y = pad.t + ch - (item.stats[s.key] / s.max) * ch;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-    });
-  }
-</script>
-</body>
-</html>
+        const x = pad.l + (n === 1 ? cw / 2 : cw *
