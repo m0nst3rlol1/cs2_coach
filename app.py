@@ -9,7 +9,6 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter, defaultdict
-from functools import wraps
 from flask import (
     Flask, request, jsonify, render_template, send_from_directory,
     session, redirect, url_for
@@ -27,7 +26,6 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 _executor = ThreadPoolExecutor(max_workers=2)
 _db_lock = threading.Lock()
 
-# Steam OpenID
 STEAM_OPENID = "https://steamcommunity.com/openid/login"
 STEAM_OPENID_VERIFY = "https://steamcommunity.com/openid/login"
 
@@ -121,9 +119,10 @@ def upsert_user(steamid, name="", avatar=""):
 
 def round_for_tick(tick, rounds):
     for r in rounds:
-        start, end = r["start_tick"], r["end_tick"]
+        start = r.get("start_tick") or r.get("freeze_end_tick") or r.get("start")
+        end = r.get("end_tick") or r.get("end")
         if start is not None and end is not None and start <= tick <= end:
-            return r["round_num"]
+            return r.get("round_num")
     return None
 
 
@@ -156,7 +155,8 @@ def player_level(score):
 
 def compute_achievements(stats, extra):
     ach = []
-    if extra.get("best_weapon", {}).get("name", "").lower().startswith("awp") and extra["best_weapon"].get("kills", 0) >= 5:
+    bw = extra.get("best_weapon", {})
+    if bw.get("name", "").lower().startswith("awp") and bw.get("kills", 0) >= 5:
         ach.append({"id": "sniper", "name": "Снайпер", "desc": "5+ убийств из AWP", "icon": "🎯"})
     clutches_total = sum(extra.get("clutches", {}).values())
     if clutches_total >= 2:
@@ -173,68 +173,64 @@ def compute_achievements(stats, extra):
 
 
 def compute_goals(stats):
-    goals = []
-    goals.append({
-        "name": "K/D до 1.2",
-        "current": stats.get("kd", 0),
-        "target": 1.2,
-        "pct": min(100, round(100 * stats.get("kd", 0) / 1.2)),
-    })
-    goals.append({
-        "name": "KAST до 75%",
-        "current": stats.get("kast", 0),
-        "target": 75,
-        "pct": min(100, round(100 * stats.get("kast", 0) / 75)),
-    })
-    goals.append({
-        "name": "HS% до 40%",
-        "current": stats.get("hs_pct", 0),
-        "target": 40,
-        "pct": min(100, round(100 * stats.get("hs_pct", 0) / 40)),
-    })
-    goals.append({
-        "name": "ADR до 80",
-        "current": stats.get("adr", 0),
-        "target": 80,
-        "pct": min(100, round(100 * stats.get("adr", 0) / 80)),
-    })
-    return goals
+    return [
+        {"name": "K/D до 1.2", "current": stats.get("kd", 0), "target": 1.2,
+         "pct": min(100, round(100 * stats.get("kd", 0) / 1.2))},
+        {"name": "KAST до 75%", "current": stats.get("kast", 0), "target": 75,
+         "pct": min(100, round(100 * stats.get("kast", 0) / 75))},
+        {"name": "HS% до 40%", "current": stats.get("hs_pct", 0), "target": 40,
+         "pct": min(100, round(100 * stats.get("hs_pct", 0) / 40))},
+        {"name": "ADR до 80", "current": stats.get("adr", 0), "target": 80,
+         "pct": min(100, round(100 * stats.get("adr", 0) / 80))},
+    ]
 
 
 def analyze_demo(dem_path: str, player_name: str):
-    demo = Demo(dem_path)
-    stats = demo.stats
-    me = stats.filter(stats["name"] == player_name)
+    try:
+        demo = Demo(dem_path)
+    except Exception as e:
+        return {"error": f"Не удалось открыть демку: {e}"}
 
-    if me.is_empty():
-        return {
-            "error": f"Игрок '{player_name}' не найден",
-            "available": stats["name"].to_list(),
-        }
+    try:
+        stats_df = demo.stats
+        me = stats_df.filter(stats_df["name"] == player_name)
+        if me.is_empty():
+            return {
+                "error": f"Игрок '{player_name}' не найден",
+                "available": stats_df["name"].to_list(),
+            }
+        row = me.row(0, named=True)
+    except Exception as e:
+        return {"error": f"Ошибка чтения статистики: {e}"}
 
-    row = me.row(0, named=True)
-    kills = row["kills"]
-    deaths = row["deaths"]
-    adr = row["adr"]
-    kast = row["kast"]
+    kills = row.get("kills", 0) or 0
+    deaths = row.get("deaths", 0) or 0
+    adr = row.get("adr", 0) or 0
+    kast = row.get("kast", 0) or 0
 
-    kills_df = demo.kills
-    rounds_df = demo.rounds
-    rounds_list = list(rounds_df.iter_rows(named=True))
+    try:
+        rounds_list = list(demo.rounds.iter_rows(named=True))
+    except Exception:
+        rounds_list = []
 
-    my_kills = list(kills_df.filter(kills_df["attacker_name"] == player_name).iter_rows(named=True))
-    my_deaths = list(kills_df.filter(kills_df["victim_name"] == player_name).iter_rows(named=True))
+    try:
+        kills_df = demo.kills
+        my_kills = list(kills_df.filter(kills_df["attacker_name"] == player_name).iter_rows(named=True))
+        my_deaths = list(kills_df.filter(kills_df["victim_name"] == player_name).iter_rows(named=True))
+    except Exception:
+        my_kills = []
+        my_deaths = []
 
     round_kill_counts = {}
     for k in my_kills:
-        rn = round_for_tick(k["tick"], rounds_list)
+        rn = round_for_tick(k.get("tick", 0), rounds_list)
         if rn is not None:
             round_kill_counts[rn] = round_kill_counts.get(rn, 0) + 1
     highlights = sorted([rn for rn, cnt in round_kill_counts.items() if cnt >= 2])
 
     death_rounds = set()
     for d in my_deaths:
-        rn = round_for_tick(d["tick"], rounds_list)
+        rn = round_for_tick(d.get("tick", 0), rounds_list)
         if rn is not None:
             death_rounds.add(rn)
     bad_rounds = death_rounds - set(round_kill_counts.keys())
@@ -253,18 +249,17 @@ def analyze_demo(dem_path: str, player_name: str):
 
     opening_kills = 0
     for r in rounds_list:
-        rn = r["round_num"]
-        rk = [k for k in my_kills if round_for_tick(k["tick"], [r]) == rn]
+        rn = r.get("round_num")
+        rk = [k for k in my_kills if round_for_tick(k.get("tick", 0), [r]) == rn]
         if rk:
             opening_kills += 1
 
     trade_kills = sum(1 for k in my_kills if k.get("is_trade"))
 
-    weapons = Counter(k["weapon"] for k in my_kills if k.get("weapon"))
+    weapons = Counter(k.get("weapon") for k in my_kills if k.get("weapon"))
     best_weapon = weapons.most_common(1)[0] if weapons else ("—", 0)
 
     score = round(min(100, max(0, (kills / max(deaths, 1)) * 30 + adr * 0.4 + kast * 0.3)))
-
     best_round = None
     if round_kill_counts:
         best_rn = max(round_kill_counts, key=round_kill_counts.get)
@@ -284,10 +279,10 @@ def analyze_demo(dem_path: str, player_name: str):
             sides[side]["deaths"] += 1
 
     for r in rounds_list:
-        rn = r["round_num"]
+        rn = r.get("round_num")
         side = None
         for k in my_kills:
-            if round_for_tick(k["tick"], [r]) == rn:
+            if round_for_tick(k.get("tick", 0), [r]) == rn:
                 side = (k.get("attacker_side") or "").upper()
                 break
         if side in sides:
@@ -302,25 +297,28 @@ def analyze_demo(dem_path: str, player_name: str):
     for d in my_deaths:
         x, y = d.get("victim_x"), d.get("victim_y")
         if x is not None and y is not None:
-            death_points.append([round(float(x), 1), round(float(y), 1)])
+            try:
+                death_points.append([round(float(x), 1), round(float(y), 1)])
+            except Exception:
+                pass
 
     rounds_table = []
     dmg_by_round = defaultdict(int)
     for k in my_kills:
-        rn = round_for_tick(k["tick"], rounds_list)
+        rn = round_for_tick(k.get("tick", 0), rounds_list)
         if rn is not None:
             dmg_by_round[rn] += 100
 
     for r in rounds_list:
-        rn = r["round_num"]
+        rn = r.get("round_num")
         side = None
         for k in my_kills:
-            if round_for_tick(k["tick"], [r]) == rn:
+            if round_for_tick(k.get("tick", 0), [r]) == rn:
                 side = (k.get("attacker_side") or "").upper()
                 break
         if side is None:
             for d in my_deaths:
-                if round_for_tick(d["tick"], [r]) == rn:
+                if round_for_tick(d.get("tick", 0), [r]) == rn:
                     side = (d.get("victim_side") or "").upper()
                     break
 
@@ -334,6 +332,8 @@ def analyze_demo(dem_path: str, player_name: str):
         else:
             our_money, their_money = ct_money, t_money
 
+        winner = r.get("winner_side") or r.get("winner") or "—"
+
         rounds_table.append({
             "round": rn,
             "side": side or "—",
@@ -341,7 +341,7 @@ def analyze_demo(dem_path: str, player_name: str):
             "kills": round_kill_counts.get(rn, 0),
             "deaths": 1 if rn in death_rounds else 0,
             "damage": dmg_by_round.get(rn, 0),
-            "winner": r.get("winner") or "—",
+            "winner": winner,
         })
 
     stats_block = {
@@ -365,6 +365,7 @@ def analyze_demo(dem_path: str, player_name: str):
         "death_points": death_points,
         "rounds_table": rounds_table,
     }
+
     advice = []
     if kast < 70:
         advice.append("KAST ниже 70% — тренируй выживаемость: не умирай в одиночку, играй на trade.")
@@ -419,7 +420,6 @@ def process_url(url, player):
             pass
 
 
-# --- Steam OpenID ---
 def steam_login_url():
     params = {
         "openid.ns": "http://specs.openid.net/auth/2.0",
