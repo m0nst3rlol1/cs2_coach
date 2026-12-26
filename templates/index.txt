@@ -306,6 +306,17 @@
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
   }
 
+  async function warmUp() {
+    for (let i = 0; i < 20; i++) {
+      try {
+        const r = await fetch("/health", { method: "GET" });
+        if (r.ok) return true;
+      } catch (e) {}
+      await new Promise(res => setTimeout(res, 2500));
+    }
+    return false;
+  }
+
   function renderResult(d, title) {
     if (d.error) {
       let html = `<div class="card err"><b>${title || ""}</b> ${d.error}`;
@@ -429,6 +440,7 @@
     lastFile = file;
     lastPlayer = e.target.player.value;
     try {
+      await warmUp();
       const r = await fetch("/analyze", { method: "POST", body: fd });
       const data = await r.json();
       lastResult = data;
@@ -440,7 +452,10 @@
       }
     } catch (err) {
       stopStatus();
-      out.innerHTML = `<div class="card err">Ошибка сети: ${err}</div>`;
+      out.innerHTML = `<div class="card err">
+        Сервер не ответил. На бесплатном хостинге это может быть из-за нехватки ресурсов или холодного старта.
+        Попробуйте демку меньшего размера или повторите через минуту.
+      </div>`;
     } finally {
       btn.disabled = false;
     }
@@ -452,6 +467,7 @@
     if (!url || !player) { alert("Введите URL и ник"); return; }
     startStatus("Загрузка по ссылке…", 60);
     try {
+      await warmUp();
       const r = await fetch("/analyze-url", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -478,6 +494,7 @@
     startStatus("Парсинг двух демок…", 60);
     const fd = new FormData(e.target);
     try {
+      await warmUp();
       const r = await fetch("/compare", { method: "POST", body: fd });
       const data = await r.json();
       stopStatus();
@@ -498,6 +515,7 @@
     fd.append("demo", lastFile);
     fd.append("player", lastPlayer);
     try {
+      await warmUp();
       const r = await fetch("/compare-last", { method: "POST", body: fd });
       const data = await r.json();
       stopStatus();

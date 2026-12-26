@@ -17,7 +17,7 @@ from awpy import Demo
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-me-in-production")
-app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 МБ
+app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50 МБ
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 BASE_DIR = os.path.dirname(__file__)
@@ -447,6 +447,11 @@ def verify_steam_openid(args):
     if not m:
         return None
     return m.group(1)
+
+
+@app.route("/health")
+def health():
+    return "ok", 200
 
 
 @app.route("/")
